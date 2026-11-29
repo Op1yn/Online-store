@@ -1,0 +1,8 @@
+F:\MyVisualStudio\Learn\Online store\Online_Store\bin\Debug\Online_Store.exe.config
+F:\MyVisualStudio\Learn\Online store\Online_Store\bin\Debug\Online_Store.exe
+F:\MyVisualStudio\Learn\Online store\Online_Store\bin\Debug\Online_Store.pdb
+F:\MyVisualStudio\Learn\Online store\Online_Store\obj\Debug\Online_Store.csproj.AssemblyReference.cache
+F:\MyVisualStudio\Learn\Online store\Online_Store\obj\Debug\Online_Store.csproj.CoreCompileInputs.cache
+F:\MyVisualStudio\Learn\Online store\Online_Store\obj\Debug\Online_Store.exe
+F:\MyVisualStudio\Learn\Online store\Online_Store\obj\Debug\Online_Store.pdb
+F:\MyVisualStudio\Learn\Online store\Online_Store\obj\Debug\Online_Store.exe.config
