@@ -19,7 +19,7 @@ namespace Online_Store
 
             warehouse.ShowProducts(); //Вывод всех товаров на складе с их остатком
 
-            Cart cart = shop.GetCart();
+            Cart cart = shop.CreateCard();
             cart.TryAdd(iPhone12, 4);
             cart.TryAdd(iPhone11, 3); //при такой ситуации возникает ошибка так, как нет нужного количества товара на складе
 
@@ -31,24 +31,26 @@ namespace Online_Store
         }
     }
 
-    class Shop
+    interface ITransactable
+    {
+        string Paylink { get; }
+    }
+
+    class Shop : ITransactable
     {
         public IStorage _storage;
-        private Cart _cart;
 
         public string Paylink { get; private set; } = "Ссылка для оплаты";
 
         public Shop(Warehouse warehouse)
         {
             _storage = warehouse;
-            _cart = new Cart(this);
 
-            _cart.PurchaseCompleted += warehouse.RemoveGoods;
         }
 
-        public Cart GetCart()
+        public Cart CreateCard()
         {
-            return _cart;
+            return new Cart(_storage, this);
         }
     }
 
@@ -65,6 +67,8 @@ namespace Online_Store
     interface IStorage
     {
         int GetStock(Good good);
+
+        void RemoveGoods(Dictionary<Good, int> goods);
     }
 
     class Warehouse : IStorage
@@ -73,16 +77,23 @@ namespace Online_Store
 
         public void Deliver(Good good, int count)
         {
-            if (good != null && count > 0)
+            if (good == null)
             {
-                if (_goods.ContainsKey(good))
-                {
-                    _goods[good] += count;
-                }
-                else
-                {
-                    _goods.Add(good, count);
-                }
+                throw new ArgumentNullException(nameof(good), "Товар не может быть null.");
+            }
+
+            if (count <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count), count, "Количество должно быть больше нуля.");
+            }
+
+            if (_goods.ContainsKey(good))
+            {
+                _goods[good] += count;
+            }
+            else
+            {
+                _goods.Add(good, count);
             }
         }
 
@@ -90,8 +101,7 @@ namespace Online_Store
         {
             if (_goods.Count == 0)
             {
-                Console.WriteLine("Склад пуст.");
-                return;
+                throw new InvalidOperationException("Склад пуст.");
             }
 
             Console.WriteLine("Товары на складе:");
@@ -104,36 +114,58 @@ namespace Online_Store
 
         public int GetStock(Good good)
         {
-            if (good != null && _goods.ContainsKey(good))
+            if (good == null)
             {
-                return _goods[good];
+                throw new ArgumentNullException(nameof(good), "Товар не может быть null.");
             }
 
-            return 0;
+            if (_goods.ContainsKey(good) == false)
+            {
+                throw new KeyNotFoundException("Товар не найден на складе.");
+            }
+
+            return _goods[good];
         }
 
-        public void RemoveGoods(Dictionary<Good, int> goods)    
+        public void RemoveGoods(Dictionary<Good, int> goods)
         {
-            if (goods == null || goods.Count == 0)
+            if (goods == null)
             {
-                return;
+                throw new ArgumentNullException(nameof(goods), "Словарь товаров не может быть null.");
+            }
+
+            if (goods.Count == 0)
+            {
+                throw new ArgumentException("Словарь товаров не должен быть пустым.", nameof(goods));
             }
 
             foreach (KeyValuePair<Good, int> item in goods)
             {
-                if (item.Key == null || item.Value <= 0)
+                if (item.Key == null)
                 {
-                    continue;
+                    throw new ArgumentException("Словарь содержит null в качестве товара.", nameof(goods));
                 }
 
-                if (_goods.ContainsKey(item.Key))
+                if (item.Value <= 0)
                 {
-                    _goods[item.Key] -= item.Value;
+                    throw new ArgumentOutOfRangeException(nameof(goods), item.Value, $"Количество товара «{item.Key.Name}» должно быть больше нуля.");
+                }
 
-                    if (_goods[item.Key] <= 0)
-                    {
-                        _goods.Remove(item.Key);
-                    }
+                if (_goods.ContainsKey(item.Key) == false)
+                {
+                    throw new KeyNotFoundException($"Товара «{item.Key.Name}» нет на складе.");
+                }
+
+                if (_goods[item.Key] < item.Value)
+                {
+                    throw new InvalidOperationException($"Недостаточно товара «{item.Key.Name}» на складе. Доступно: {_goods[item.Key]}, требуется: {item.Value}.");
+                }
+
+                _goods[item.Key] -= item.Value;
+
+                if (_goods[item.Key] == 0)
+                {
+                    _goods.Remove(item.Key);
                 }
             }
         }
@@ -142,34 +174,51 @@ namespace Online_Store
     class Cart
     {
         private readonly Dictionary<Good, int> _goods = new Dictionary<Good, int>();
-        private Shop _shop;
+        private readonly IStorage _storage;
+        private readonly ITransactable _transactable;
 
-        public event Action<Dictionary<Good, int>> PurchaseCompleted;
-
-        public Cart(Shop shop)
+        public Cart(IStorage storage, ITransactable transactable)
         {
-            _shop = shop;
+            if (storage == null)
+            {
+                throw new ArgumentNullException(nameof(storage), "Склад не может быть null.");
+            }
+
+            if (transactable == null)
+            {
+                throw new ArgumentNullException(nameof(transactable), "Транзакция не может быть null.");
+            }
+
+            _storage = storage;
+            _transactable = transactable;
         }
 
         public void TryAdd(Good good, int count)
         {
-            if (good != null && count > 0)
+            if (good == null)
             {
-                if (_shop._storage.GetStock(good) >= count)
-                {
-                    if (_goods.ContainsKey(good))
-                    {
-                        _goods[good] += count;
-                    }
-                    else
-                    {
-                        _goods.Add(good, count);
-                    }
-                }
-                else
-                {
-                    Console.WriteLine($"На остатках лишь {_shop._storage.GetStock(good)} товара {good.Name}");
-                }
+                throw new ArgumentNullException(nameof(good), "Товар не может быть null.");
+            }
+
+            int stock = _storage.GetStock(good);
+
+            if (count <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count), count, "Количество должно быть больше нуля.");
+            }
+
+            if (stock < count)
+            {
+                throw new InvalidOperationException($"На складе лишь {stock} товара «{good.Name}», запрошено: {count}.");
+            }
+
+            if (_goods.ContainsKey(good))
+            {
+                _goods[good] += count;
+            }
+            else
+            {
+                _goods.Add(good, count);
             }
         }
 
@@ -177,8 +226,7 @@ namespace Online_Store
         {
             if (_goods.Count == 0)
             {
-                Console.WriteLine("Карзина пуста");
-                return;
+                throw new InvalidOperationException("Корзина пуста.");
             }
 
             Console.WriteLine("Товары в корзине:");
@@ -189,10 +237,16 @@ namespace Online_Store
             }
         }
 
-        public Shop Order()
+        public ITransactable Order()
         {
-            PurchaseCompleted?.Invoke(_goods);
-            return _shop;
+            if (_goods.Count == 0)
+            {
+                throw new InvalidOperationException("Нельзя оформить заказ с пустой корзиной.");
+            }
+
+            _storage.RemoveGoods(_goods);
+
+            return _transactable;
         }
     }
 }
